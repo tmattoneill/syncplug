@@ -1,75 +1,103 @@
 # SyncPlug
 
-A Chrome extension for monitoring and controlling your local Syncthing instance.
+A Chrome extension (Manifest V3) that monitors your local [Syncthing](https://syncthing.net/) instance and shows live sync status via the toolbar badge.
 
 ## Features
 
-- Real-time status monitoring via browser badge
-- Configurable API key and port settings
-- Adjustable polling interval
-- Connection testing capability
-- Detailed status information display
+- **Smart badge colours** — green / yellow / red / grey based on real folder and device state
+- **Per-folder status** — idle, syncing, scanning, error, with out-of-sync file count
+- **Per-device connectivity** — lists all remote devices and whether they're connected
+- **Two-view popup** — Status tab (live overview) and Settings tab (config)
+- **Custom port support** — works with any Syncthing port, not just 8384
+- **Efficient polling** — uses `chrome.alarms` (not `setInterval`) so it survives service-worker suspension
+
+## Badge Colour Logic
+
+| Colour | Meaning |
+|--------|---------|
+| 🟢 Green | All folders idle, zero out-of-sync files, all devices connected |
+| 🟡 Yellow | Files pending sync (actively syncing), or exactly one device disconnected |
+| 🔴 Red | Folder in error state, failed items present, or multiple devices disconnected |
+| ⚫ Grey | No API key configured, Syncthing unreachable, or auth failure |
+
+When out-of-sync files exist, the badge also shows a count (capped at 99).
 
 ## Installation
 
 1. Clone or download this repository
 2. Open Chrome and navigate to `chrome://extensions`
-3. Enable "Developer mode" in the top right corner
-4. Click "Load unpacked" and select the syncplug directory
+3. Enable **Developer mode** (top-right toggle)
+4. Click **Load unpacked** → select the `syncplug/` folder
 5. Pin the extension to your toolbar for easy access
 
 ## Configuration
 
-1. Click the SyncPlug icon in your toolbar
-2. Enter your Syncthing API key (found in Syncthing Web GUI → Actions → Settings → GUI → API Key)
-3. Adjust the port if your Syncthing instance runs on a different port (default: 8384)
-4. Set your preferred polling interval (default: 30 seconds)
-5. Enable/disable notifications as desired
-6. Click "Save Settings"
+1. Click the SyncPlug icon → go to the **Settings** tab
+2. Enter your **API key** — find it in the Syncthing Web GUI under Actions → Settings → GUI → API Key
+3. Set the **port** if your Syncthing instance runs on something other than 8384
+4. Adjust the **poll interval** (default 30 s; minimum 5 s)
+5. Click **Save Settings** — an immediate re-poll is triggered automatically
 
 ## Usage
 
-Once configured, SyncPlug will automatically monitor your Syncthing instance and display its status via the badge icon:
+After saving settings the extension polls Syncthing on each alarm tick. Open the popup to see:
 
-- Green (ON): Connected and synchronized
-- Red (OFF/DOWN/ERR): Disconnected or error
-- Orange (KEY/AUTH): Authentication issue
-- Grey (...): Initializing or unknown status
+- A summary bar (colour-coded) with a plain-English description
+- A **Folders** list — each folder shows its state and pending file count
+- A **Devices** list — each device shows connected / disconnected status
+- An **Open Syncthing UI** button that opens `http://localhost:{port}` in a new tab
 
-Click the extension icon to view detailed status information and configuration options.
+## API Endpoints Used
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /rest/system/connections` | Device connectivity and transfer rates |
+| `GET /rest/config/folders` | Folder list and labels |
+| `GET /rest/config/devices` | Device names |
+| `GET /rest/db/status?folder=ID` | Per-folder state, needFiles, errors |
+| `GET /rest/system/status` | Connection test only |
 
 ## Technical Details
 
-- Built using Chrome Extension Manifest V3
-- Uses `chrome.alarms` API for efficient polling (not `setInterval`)
-- Stores settings using `chrome.storage.sync` API
-- Communicates with Syncthing via REST API at `http://localhost:8384/rest/`
-- No external dependencies or build tools required
+- Manifest V3 service worker (`background.js`)
+- `chrome.alarms` for polling — survives service-worker lifecycle
+- Settings stored in `chrome.storage.sync`; live status stored in `chrome.storage.local`
+- Popup live-updates via `chrome.storage.onChanged` — no polling needed in UI
+- Vanilla JavaScript, no frameworks, no build step
 
 ## Permissions
 
-- `storage`: Save and load extension settings
-- `alarms`: Schedule periodic polling of Syncthing API
-- `notifications`: Display status notifications (optional)
-- `http://localhost:8384/*`: Access to local Syncthing instance
-
-## Development
-
-This extension uses vanilla JavaScript with no frameworks or build tools. All files are loaded directly as an unpacked extension.
-
-To modify:
-1. Edit the relevant files (`manifest.json`, `background.js`, `popup.html`, `popup.js`, `storage.js`)
-2. Reload the extension in `chrome://extensions`
-3. Test your changes
+| Permission | Reason |
+|-----------|--------|
+| `storage` | Persist settings and sync status |
+| `alarms` | Schedule periodic polling |
+| `notifications` | Status change alerts (optional) |
+| `tabs` | Open Syncthing UI in a new tab |
+| `http://localhost/*` | Access Syncthing REST API on any port |
 
 ## Troubleshooting
 
-- **Red "DOWN" badge**: Ensure Syncthing is running on your local machine
-- **Red "OFF" badge**: Check your API key and port settings
-- **Orange "KEY" badge**: API key is missing or invalid
-- **Orange "AUTH" badge**: Authentication failed (check API key)
-- **Grey "..." badge**: Extension is initializing
+| Badge | Likely cause |
+|-------|-------------|
+| Grey (no text) | No API key set, or Syncthing is not running |
+| Grey (after saving key) | Wrong API key — check the Syncthing GUI settings |
+| Yellow with a number | Files are out of sync but actively being fixed |
+| Red with a number | Sync error or multiple devices disconnected |
 
-For further assistance, check the console logs in:
-1. Background script: `chrome://extensions` → Inspect views for SyncPlug
-2. Popup script: Right-click extension icon → Inspect popup
+**Debug logs:**
+- Background worker: `chrome://extensions` → click *Inspect views: service worker* under SyncPlug
+- Popup: right-click the extension icon → *Inspect popup*
+
+## Development
+
+All source files are plain JS/HTML — load the folder as an unpacked extension and reload after edits.
+
+```
+syncplug/
+├── manifest.json    # Extension config (MV3)
+├── background.js    # Service worker: polling, badge logic
+├── storage.js       # chrome.storage helpers
+├── popup.html       # Two-view popup UI
+├── popup.js         # Popup logic (status rendering + settings form)
+└── icons/           # 16/32/48/128 px PNGs
+```
