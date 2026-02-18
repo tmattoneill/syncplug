@@ -129,6 +129,9 @@ document.addEventListener('DOMContentLoaded', async function () {
           ? `${totalNeedFiles} items out of sync`
           : 'Error — check folders or devices');
         break;
+      case 'blue':
+        setStatusStyle('blue', 'Transferring…');
+        break;
       case 'no-key':
         setStatusStyle('grey', 'No API key configured — go to Settings');
         break;

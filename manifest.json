@@ -5,17 +5,17 @@
   "description": "Monitor and control your Syncthing instance",
 
   "icons": {
-    "16": "icons/icon16.png",
-    "32": "icons/icon32.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
+    "16":  "icons/gr_16.png",
+    "32":  "icons/gr_32.png",
+    "48":  "icons/gr_48.png",
+    "128": "icons/gr_128.png"
   },
 
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "icons/icon16.png",
-      "32": "icons/icon32.png"
+      "16": "icons/gr_16.png",
+      "32": "icons/gr_32.png"
     }
   },
 

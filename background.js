@@ -7,13 +7,16 @@ import { loadSettings, saveSettings } from './storage.js';
 const ALARM_NAME = 'syncthingPoll';
 const DEFAULT_INTERVAL = 30; // seconds
 
-// Badge color constants
-const STATUS_COLORS = {
-  green:  '#4CAF50',
-  yellow: '#FF9800',
-  red:    '#F44336',
-  grey:   '#9E9E9E'
-};
+// Colour-to-icon-prefix map
+const ICON_PREFIX = { green: 'gr', yellow: 'yl', red: 'rd', blue: 'bl', grey: 'gy' };
+
+// Icon animation state
+let _animInterval = null;
+let _animAngle = 0;
+let _animBitmaps = {};          // { 16: ImageBitmap, 32: ImageBitmap }
+
+// Transfer rate tracking (cumulative byte counters from previous poll)
+let _prevTotals = null;
 
 // Initialize the extension
 chrome.runtime.onStartup.addListener(initializeExtension);
@@ -25,8 +28,8 @@ async function initializeExtension() {
   // Load settings
   await loadSettings();
 
-  // Set initial badge state
-  await updateBadge('grey', '');
+  // Set initial icon state
+  await setIconState('grey');
 
   // Start polling
   await startPolling();
@@ -67,7 +70,7 @@ async function pollSyncthing() {
     const { apiKey, port = 8384 } = settings;
 
     if (!apiKey) {
-      await updateBadge('grey', '');
+      await setIconState('grey');
       await chrome.storage.local.set({ syncStatus: { state: 'no-key', lastUpdated: new Date().toISOString() } });
       return;
     }
@@ -84,19 +87,19 @@ async function pollSyncthing() {
         fetch(`${base}/rest/config/devices`, { headers })
       ]);
     } catch (_e) {
-      await updateBadge('grey', '');
+      await setIconState('grey');
       await chrome.storage.local.set({ syncStatus: { state: 'unreachable', lastUpdated: new Date().toISOString() } });
       return;
     }
 
     if (connectionsRes.status === 403 || foldersRes.status === 403) {
-      await updateBadge('grey', '');
+      await setIconState('grey');
       await chrome.storage.local.set({ syncStatus: { state: 'auth-error', lastUpdated: new Date().toISOString() } });
       return;
     }
 
     if (!connectionsRes.ok || !foldersRes.ok) {
-      await updateBadge('grey', '');
+      await setIconState('grey');
       await chrome.storage.local.set({ syncStatus: { state: 'error', lastUpdated: new Date().toISOString() } });
       return;
     }
@@ -141,26 +144,32 @@ async function pollSyncthing() {
       outBytesTotal: d.outBytesTotal || 0
     }));
 
-    const disconnectedCount = devices.filter(d => !d.connected).length;
+    // Transfer rate detection using cumulative byte counters
+    const total = connections.total || {};
+    const curIn  = total.inBytesTotal  || 0;
+    const curOut = total.outBytesTotal || 0;
+    const isTransferring = _prevTotals !== null &&
+      (curIn > _prevTotals.inBytes || curOut > _prevTotals.outBytes);
+    _prevTotals = { inBytes: curIn, outBytes: curOut };
 
-    // Badge colour logic
-    const hasError = folderStatuses.some(f => f.state === 'error' || f.errors > 0);
-    const totalNeedFiles = folderStatuses.reduce((sum, f) => sum + f.needFiles, 0);
-    const allIdle = folderStatuses.every(f => f.state === 'idle');
+    // Badge state machine (priority: RED > BLUE > YELLOW > GREEN)
+    const hasError        = folderStatuses.some(f => f.state === 'error' || f.errors > 0);
+    const anyDisconnected = devices.some(d => !d.connected);
+    const totalNeedFiles  = folderStatuses.reduce((s, f) => s + f.needFiles, 0);
+    const isSyncing       = folderStatuses.some(f => f.state === 'syncing');
 
     let badgeStatus;
-    if (hasError || disconnectedCount > 1) {
+    if (hasError || anyDisconnected) {
       badgeStatus = 'red';
-    } else if (totalNeedFiles > 0 || disconnectedCount === 1) {
+    } else if (isTransferring) {
+      badgeStatus = 'blue';
+    } else if (isSyncing || totalNeedFiles > 0) {
       badgeStatus = 'yellow';
-    } else if (allIdle && totalNeedFiles === 0 && disconnectedCount === 0) {
-      badgeStatus = 'green';
     } else {
-      badgeStatus = 'yellow';
+      badgeStatus = 'green';
     }
 
-    const badgeText = totalNeedFiles > 0 ? String(Math.min(totalNeedFiles, 99)) : '';
-    await updateBadge(badgeStatus, badgeText);
+    await setIconState(badgeStatus);
 
     const syncStatus = {
       state: badgeStatus,
@@ -174,39 +183,87 @@ async function pollSyncthing() {
     console.log(`SyncPlug: Poll complete — ${badgeStatus}, ${totalNeedFiles} needFiles`);
   } catch (error) {
     console.error('SyncPlug: Error polling Syncthing', error);
-    await updateBadge('grey', '');
+    await setIconState('grey');
     await chrome.storage.local.set({ syncStatus: { state: 'unreachable', lastUpdated: new Date().toISOString() } });
   }
 }
 
-// Update the badge icon and text
-async function updateBadge(status, text) {
-  const color = STATUS_COLORS[status] || STATUS_COLORS.grey;
+// Set the icon state (static colour or spinning blue animation)
+async function setIconState(state) {
+  // Always clear badge text
+  await chrome.action.setBadgeText({ text: '' });
 
-  await chrome.action.setBadgeText({ text: text });
-  await chrome.action.setBadgeBackgroundColor({ color: color });
-
-  // Optional: Update tooltip title (requires manifest v3)
-  // This requires the "action" permission in manifest.json
-  if (chrome.action.setTitle) {
-    let title = 'SyncPlug: ';
-    switch (status) {
-      case 'green':
-        title += 'All synced';
-        break;
-      case 'yellow':
-        title += 'Syncing or partially connected';
-        break;
-      case 'red':
-        title += 'Error or multiple devices disconnected';
-        break;
-      default:
-        title += 'Checking...';
-    }
-    await chrome.action.setTitle({ title: title });
+  if (state === 'blue') {
+    await startSpinAnimation();
+  } else {
+    stopSpinAnimation();
+    const prefix = ICON_PREFIX[state] || 'gy';
+    await chrome.action.setIcon({
+      path: {
+        '16':  `icons/${prefix}_16.png`,
+        '32':  `icons/${prefix}_32.png`,
+        '48':  `icons/${prefix}_48.png`,
+        '128': `icons/${prefix}_128.png`
+      }
+    });
   }
 
-  console.log(`SyncPlug: Badge updated - Status: ${status}, Text: ${text}`);
+  // Update tooltip
+  const titles = {
+    green:  'SyncPlug: All synced',
+    yellow: 'SyncPlug: Syncing or pending files',
+    red:    'SyncPlug: Error or device disconnected',
+    blue:   'SyncPlug: Transferring…',
+    grey:   'SyncPlug: Checking…'
+  };
+  if (chrome.action.setTitle) {
+    await chrome.action.setTitle({ title: titles[state] || 'SyncPlug' });
+  }
+
+  console.log(`SyncPlug: Icon state set to ${state}`);
+}
+
+// Spin animation helpers
+async function startSpinAnimation() {
+  if (_animInterval) return; // already running
+
+  // Lazy-load bitmaps at sizes needed by chrome.action.setIcon
+  if (!_animBitmaps[16]) {
+    const resp = await fetch(chrome.runtime.getURL('icons/st_icon_bl.png'));
+    const blob = await resp.blob();
+    [_animBitmaps[16], _animBitmaps[32]] = await Promise.all([
+      createImageBitmap(blob, { resizeWidth: 16,  resizeHeight: 16 }),
+      createImageBitmap(blob, { resizeWidth: 32,  resizeHeight: 32 })
+    ]);
+  }
+
+  _animInterval = setInterval(() => {
+    _animAngle = (_animAngle + 15) % 360;
+    const rad = (_animAngle * Math.PI) / 180;
+    const imageData = {};
+
+    for (const size of [16, 32]) {
+      const canvas = new OffscreenCanvas(size, size);
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.translate(size / 2, size / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(_animBitmaps[size], -size / 2, -size / 2, size, size);
+      ctx.restore();
+      imageData[size] = ctx.getImageData(0, 0, size, size);
+    }
+
+    chrome.action.setIcon({ imageData }).catch(() => {});
+  }, 100);
+}
+
+function stopSpinAnimation() {
+  if (_animInterval) {
+    clearInterval(_animInterval);
+    _animInterval = null;
+    _animAngle = 0;
+  }
 }
 
 // Listen for storage changes to update polling interval
