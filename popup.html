@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body {
+      width: 320px;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      margin: 0;
+      background-color: #f8f9fa;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 20px;
+      padding-bottom: 15px;
+      border-bottom: 1px solid #eaeaea;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      margin: 0 0 5px 0;
+      color: #333;
+      font-weight: 600;
+    }
+
+    .header p {
+      font-size: 12px;
+      color: #666;
+      margin: 0;
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 500;
+      margin-top: 8px;
+    }
+
+    .status-badge.online {
+      background-color: #e8f5e9;
+      color: #2e7d32;
+    }
+
+    .status-badge.offline {
+      background-color: #ffebee;
+      color: #c62828;
+    }
+
+    .status-badge.warning {
+      background-color: #fff3e0;
+      color: #ef6c00;
+    }
+
+    .status-badge.unknown {
+      background-color: #eceff1;
+      color: #546e7a;
+    }
+
+    .form-group {
+      margin-bottom: 15px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 500;
+      color: #333;
+      font-size: 13px;
+    }
+
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      box-sizing: border-box;
+      font-size: 13px;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: #007acc;
+      box-shadow: 0 0 0 2px rgba(0, 122, 204, 0.2);
+    }
+
+    .checkbox-group {
+      display: flex;
+      align-items: center;
+      margin-bottom: 15px;
+    }
+
+    .checkbox-group input[type="checkbox"] {
+      width: auto;
+      margin-right: 8px;
+    }
+
+    button {
+      width: 100%;
+      padding: 10px;
+      background-color: #007acc;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 10px;
+    }
+
+    button:hover {
+      background-color: #005a9e;
+    }
+
+    button:disabled {
+      background-color: #cccccc;
+      cursor: not-allowed;
+    }
+
+    .secondary-button {
+      background-color: #f8f9fa;
+      color: #333;
+      border: 1px solid #ddd;
+    }
+
+    .secondary-button:hover {
+      background-color: #e9ecef;
+    }
+
+    .status {
+      margin-top: 15px;
+      padding: 10px;
+      border-radius: 4px;
+      text-align: center;
+      font-size: 13px;
+      display: none;
+    }
+
+    .status.success {
+      background-color: #d4edda;
+      color: #155724;
+      display: block;
+    }
+
+    .status.error {
+      background-color: #f8d7da;
+      color: #721c24;
+      display: block;
+    }
+
+    .info-section {
+      background-color: #e3f2fd;
+      border-radius: 4px;
+      padding: 12px;
+      margin-top: 15px;
+      font-size: 12px;
+    }
+
+    .info-section h3 {
+      margin: 0 0 8px 0;
+      font-size: 13px;
+      color: #1976d2;
+    }
+
+    .info-section p {
+      margin: 0 0 8px 0;
+      color: #333;
+    }
+
+    .info-section p:last-child {
+      margin: 0;
+    }
+
+    .last-update {
+      font-size: 11px;
+      color: #666;
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    .footer {
+      margin-top: 15px;
+      text-align: center;
+      font-size: 11px;
+      color: #666;
+      padding-top: 15px;
+      border-top: 1px solid #eaeaea;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>SyncPlug Configuration</h1>
+    <p>Monitor your Syncthing instance</p>
+    <div id="connection-status">
+      <span class="status-badge unknown" id="status-badge">Checking...</span>
+    </div>
+  </div>
+
+  <form id="config-form">
+    <div class="form-group">
+      <label for="api-key">API Key</label>
+      <input type="password" id="api-key" placeholder="Enter your Syncthing API key">
+    </div>
+
+    <div class="form-group">
+      <label for="port">Port</label>
+      <input type="number" id="port" placeholder="8384" min="1" max="65535" value="8384">
+    </div>
+
+    <div class="form-group">
+      <label for="poll-interval">Poll Interval (seconds)</label>
+      <input type="number" id="poll-interval" placeholder="30" min="5" max="300" value="30">
+    </div>
+
+    <div class="checkbox-group">
+      <input type="checkbox" id="notifications" checked>
+      <label for="notifications">Enable Notifications</label>
+    </div>
+
+    <button type="submit" id="save-btn">Save Settings</button>
+    <button type="button" id="test-btn" class="secondary-button">Test Connection</button>
+  </form>
+
+  <div id="status" class="status"></div>
+
+  <div class="info-section">
+    <h3>Connection Status</h3>
+    <p id="last-success">Last successful poll: Never</p>
+    <p id="device-info">Device ID: Unknown</p>
+    <p id="connections-info">Connected devices: 0</p>
+  </div>
+
+  <div class="last-update" id="last-update">Status updated: Never</div>
+
+  <div class="footer">
+    SyncPlug v1.0
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
