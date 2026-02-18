@@ -3,242 +3,309 @@
 <head>
   <meta charset="utf-8">
   <style>
+    * { box-sizing: border-box; }
+
     body {
       width: 320px;
-      padding: 20px;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       margin: 0;
-      background-color: #f8f9fa;
+      background: #f8f9fa;
     }
 
+    /* Header + tabs */
     .header {
-      text-align: center;
-      margin-bottom: 20px;
-      padding-bottom: 15px;
-      border-bottom: 1px solid #eaeaea;
+      padding: 12px 16px 0;
+      background: white;
+      border-bottom: 1px solid #e0e0e0;
     }
 
     .header h1 {
-      font-size: 18px;
-      margin: 0 0 5px 0;
-      color: #333;
+      font-size: 15px;
+      margin: 0 0 10px 0;
+      color: #222;
       font-weight: 600;
     }
 
-    .header p {
-      font-size: 12px;
-      color: #666;
+    .tabs {
+      display: flex;
+      gap: 0;
+      margin: 0 -16px;
+    }
+
+    .tab {
+      padding: 7px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #888;
+      cursor: pointer;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: none;
+      border-radius: 0;
+      width: auto;
       margin: 0;
     }
 
-    .status-badge {
-      display: inline-block;
-      padding: 4px 8px;
-      border-radius: 12px;
-      font-size: 12px;
+    .tab.active { color: #007acc; border-bottom-color: #007acc; }
+    .tab:hover:not(.active) { color: #444; background: none; }
+
+    /* Views */
+    .view { display: none; padding: 14px 16px; }
+    .view.active { display: block; }
+
+    /* ── Status view ─────────────────────── */
+    .status-summary {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+      font-size: 13px;
       font-weight: 500;
-      margin-top: 8px;
     }
 
-    .status-badge.online {
-      background-color: #e8f5e9;
-      color: #2e7d32;
+    .status-summary.green  { background: #e8f5e9; color: #2e7d32; }
+    .status-summary.yellow { background: #fff8e1; color: #e65100; }
+    .status-summary.red    { background: #ffebee; color: #c62828; }
+    .status-summary.grey   { background: #eceff1; color: #546e7a; }
+
+    .status-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-dot.green  { background: #4CAF50; }
+    .status-dot.yellow { background: #FF9800; }
+    .status-dot.red    { background: #F44336; }
+    .status-dot.grey   { background: #9E9E9E; }
+
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: #aaa;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin: 0 0 5px 0;
     }
 
-    .status-badge.offline {
-      background-color: #ffebee;
-      color: #c62828;
+    .list-section { margin-bottom: 12px; }
+
+    .list-scroll { max-height: 110px; overflow-y: auto; }
+
+    .folder-item, .device-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      background: white;
+      margin-bottom: 3px;
+      border: 1px solid #ebebeb;
     }
 
-    .status-badge.warning {
-      background-color: #fff3e0;
-      color: #ef6c00;
+    .item-name {
+      color: #333;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 175px;
     }
 
-    .status-badge.unknown {
-      background-color: #eceff1;
-      color: #546e7a;
+    .folder-state {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .folder-state.idle     { background: #e8f5e9; color: #2e7d32; }
+    .folder-state.syncing  { background: #fff8e1; color: #e65100; }
+    .folder-state.error    { background: #ffebee; color: #c62828; }
+    .folder-state.scanning { background: #e3f2fd; color: #1565c0; }
+    .folder-state.unknown  { background: #eceff1; color: #546e7a; }
+
+    .device-conn {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: #666;
+      white-space: nowrap;
     }
 
-    .form-group {
-      margin-bottom: 15px;
+    .conn-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
     }
+    .conn-dot.connected    { background: #4CAF50; }
+    .conn-dot.disconnected { background: #bbb; }
+
+    .empty-state {
+      font-size: 12px;
+      color: #bbb;
+      padding: 8px 0;
+      text-align: center;
+    }
+
+    .open-btn {
+      width: 100%;
+      padding: 8px;
+      background: #007acc;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      margin-bottom: 8px;
+    }
+    .open-btn:hover { background: #005a9e; }
+
+    .last-updated {
+      font-size: 11px;
+      color: #bbb;
+      text-align: center;
+    }
+
+    /* ── Settings view ───────────────────── */
+    .form-group { margin-bottom: 12px; }
 
     label {
       display: block;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       font-weight: 500;
       color: #333;
       font-size: 13px;
     }
 
-    input {
+    input[type="password"],
+    input[type="number"],
+    input[type="text"] {
       width: 100%;
-      padding: 8px 10px;
+      padding: 7px 10px;
       border: 1px solid #ddd;
       border-radius: 4px;
-      box-sizing: border-box;
       font-size: 13px;
     }
 
     input:focus {
       outline: none;
       border-color: #007acc;
-      box-shadow: 0 0 0 2px rgba(0, 122, 204, 0.2);
+      box-shadow: 0 0 0 2px rgba(0,122,204,0.2);
     }
 
     .checkbox-group {
       display: flex;
       align-items: center;
-      margin-bottom: 15px;
+      gap: 8px;
+      margin-bottom: 12px;
     }
+    .checkbox-group input[type="checkbox"] { width: auto; }
+    .checkbox-group label { margin: 0; }
 
-    .checkbox-group input[type="checkbox"] {
-      width: auto;
-      margin-right: 8px;
-    }
+    .btn-row { display: flex; gap: 8px; }
 
-    button {
-      width: 100%;
-      padding: 10px;
-      background-color: #007acc;
-      color: white;
-      border: none;
+    .btn {
+      flex: 1;
+      padding: 8px;
       border-radius: 4px;
       cursor: pointer;
-      font-size: 14px;
-      font-weight: 500;
-      margin-bottom: 10px;
-    }
-
-    button:hover {
-      background-color: #005a9e;
-    }
-
-    button:disabled {
-      background-color: #cccccc;
-      cursor: not-allowed;
-    }
-
-    .secondary-button {
-      background-color: #f8f9fa;
-      color: #333;
-      border: 1px solid #ddd;
-    }
-
-    .secondary-button:hover {
-      background-color: #e9ecef;
-    }
-
-    .status {
-      margin-top: 15px;
-      padding: 10px;
-      border-radius: 4px;
-      text-align: center;
       font-size: 13px;
+      font-weight: 500;
+      border: none;
+    }
+    .btn-primary { background: #007acc; color: white; }
+    .btn-primary:hover { background: #005a9e; }
+    .btn-secondary { background: #f0f0f0; color: #333; border: 1px solid #ddd; }
+    .btn-secondary:hover { background: #e4e4e4; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .msg {
+      margin-top: 10px;
+      padding: 7px 10px;
+      border-radius: 4px;
+      font-size: 12px;
       display: none;
     }
+    .msg.success { background: #d4edda; color: #155724; display: block; }
+    .msg.error   { background: #f8d7da; color: #721c24; display: block; }
 
-    .status.success {
-      background-color: #d4edda;
-      color: #155724;
-      display: block;
-    }
-
-    .status.error {
-      background-color: #f8d7da;
-      color: #721c24;
-      display: block;
-    }
-
-    .info-section {
-      background-color: #e3f2fd;
-      border-radius: 4px;
-      padding: 12px;
-      margin-top: 15px;
-      font-size: 12px;
-    }
-
-    .info-section h3 {
-      margin: 0 0 8px 0;
-      font-size: 13px;
-      color: #1976d2;
-    }
-
-    .info-section p {
-      margin: 0 0 8px 0;
-      color: #333;
-    }
-
-    .info-section p:last-child {
-      margin: 0;
-    }
-
-    .last-update {
-      font-size: 11px;
-      color: #666;
-      text-align: center;
-      margin-top: 10px;
-    }
-
+    /* Footer */
     .footer {
-      margin-top: 15px;
       text-align: center;
       font-size: 11px;
-      color: #666;
-      padding-top: 15px;
+      color: #ccc;
+      padding: 8px 16px 10px;
       border-top: 1px solid #eaeaea;
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>SyncPlug Configuration</h1>
-    <p>Monitor your Syncthing instance</p>
-    <div id="connection-status">
-      <span class="status-badge unknown" id="status-badge">Checking...</span>
+    <h1>SyncPlug</h1>
+    <div class="tabs">
+      <button class="tab active" data-view="status">Status</button>
+      <button class="tab" data-view="settings">Settings</button>
     </div>
   </div>
 
-  <form id="config-form">
-    <div class="form-group">
-      <label for="api-key">API Key</label>
-      <input type="password" id="api-key" placeholder="Enter your Syncthing API key">
+  <!-- Status view -->
+  <div id="view-status" class="view active">
+    <div id="status-summary" class="status-summary grey">
+      <div class="status-dot grey" id="status-dot"></div>
+      <span id="status-text">Checking…</span>
     </div>
 
-    <div class="form-group">
-      <label for="port">Port</label>
-      <input type="number" id="port" placeholder="8384" min="1" max="65535" value="8384">
+    <div class="list-section">
+      <div class="section-label">Folders</div>
+      <div class="list-scroll" id="folder-list">
+        <div class="empty-state">—</div>
+      </div>
     </div>
 
-    <div class="form-group">
-      <label for="poll-interval">Poll Interval (seconds)</label>
-      <input type="number" id="poll-interval" placeholder="30" min="5" max="300" value="30">
+    <div class="list-section">
+      <div class="section-label">Devices</div>
+      <div class="list-scroll" id="device-list">
+        <div class="empty-state">—</div>
+      </div>
     </div>
 
-    <div class="checkbox-group">
-      <input type="checkbox" id="notifications" checked>
-      <label for="notifications">Enable Notifications</label>
-    </div>
-
-    <button type="submit" id="save-btn">Save Settings</button>
-    <button type="button" id="test-btn" class="secondary-button">Test Connection</button>
-  </form>
-
-  <div id="status" class="status"></div>
-
-  <div class="info-section">
-    <h3>Connection Status</h3>
-    <p id="last-success">Last successful poll: Never</p>
-    <p id="device-info">Device ID: Unknown</p>
-    <p id="connections-info">Connected devices: 0</p>
+    <button class="open-btn" id="open-syncthing">Open Syncthing UI</button>
+    <div class="last-updated" id="last-updated">Last updated: never</div>
   </div>
 
-  <div class="last-update" id="last-update">Status updated: Never</div>
-
-  <div class="footer">
-    SyncPlug v1.0
+  <!-- Settings view -->
+  <div id="view-settings" class="view">
+    <form id="config-form">
+      <div class="form-group">
+        <label for="api-key">API Key</label>
+        <input type="password" id="api-key" placeholder="Enter your Syncthing API key">
+      </div>
+      <div class="form-group">
+        <label for="port">Port</label>
+        <input type="number" id="port" placeholder="8384" min="1" max="65535" value="8384">
+      </div>
+      <div class="form-group">
+        <label for="poll-interval">Poll Interval (seconds)</label>
+        <input type="number" id="poll-interval" placeholder="30" min="5" max="300" value="30">
+      </div>
+      <div class="checkbox-group">
+        <input type="checkbox" id="notifications" checked>
+        <label for="notifications">Enable Notifications</label>
+      </div>
+      <div class="btn-row">
+        <button type="submit" class="btn btn-primary" id="save-btn">Save Settings</button>
+        <button type="button" class="btn btn-secondary" id="test-btn">Test</button>
+      </div>
+    </form>
+    <div id="settings-msg" class="msg"></div>
   </div>
+
+  <div class="footer">SyncPlug v1.0</div>
 
   <script src="popup.js"></script>
 </body>

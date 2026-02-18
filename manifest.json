@@ -22,11 +22,12 @@
   "permissions": [
     "storage",
     "alarms",
-    "notifications"
+    "notifications",
+    "tabs"
   ],
 
   "host_permissions": [
-    "http://localhost:8384/*"
+    "http://localhost/*"
   ],
 
   "background": {

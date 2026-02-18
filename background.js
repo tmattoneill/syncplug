@@ -9,10 +9,10 @@ const DEFAULT_INTERVAL = 30; // seconds
 
 // Badge color constants
 const STATUS_COLORS = {
-  online: '#4CAF50',   // green
-  warning: '#FF9800',  // orange
-  offline: '#F44336',  // red
-  unknown: '#9E9E9E'   // grey
+  green:  '#4CAF50',
+  yellow: '#FF9800',
+  red:    '#F44336',
+  grey:   '#9E9E9E'
 };
 
 // Initialize the extension
@@ -26,7 +26,7 @@ async function initializeExtension() {
   await loadSettings();
 
   // Set initial badge state
-  await updateBadge('unknown', '...');
+  await updateBadge('grey', '');
 
   // Start polling
   await startPolling();
@@ -63,111 +63,125 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // Poll the Syncthing API
 async function pollSyncthing() {
   try {
-    // Get settings from storage
     const settings = await loadSettings();
-    const apiKey = settings.apiKey;
-    const port = settings.port || 8384;
+    const { apiKey, port = 8384 } = settings;
 
-    // Check if we have an API key
     if (!apiKey) {
-      console.log('SyncPlug: No API key configured');
-      await updateBadge('warning', 'KEY');
+      await updateBadge('grey', '');
+      await chrome.storage.local.set({ syncStatus: { state: 'no-key', lastUpdated: new Date().toISOString() } });
       return;
     }
 
-    // Make request to Syncthing REST API
-    const response = await fetch(`http://localhost:${port}/rest/system/status`, {
-      headers: {
-        'X-API-Key': apiKey
-      }
-    });
+    const headers = { 'X-API-Key': apiKey };
+    const base = `http://localhost:${port}`;
 
-    if (response.ok) {
-      const data = await response.json();
-      console.log('SyncPlug: Syncthing is online', data);
+    // Fetch connections and folder/device config in parallel
+    let connectionsRes, foldersRes, devicesRes;
+    try {
+      [connectionsRes, foldersRes, devicesRes] = await Promise.all([
+        fetch(`${base}/rest/system/connections`, { headers }),
+        fetch(`${base}/rest/config/folders`, { headers }),
+        fetch(`${base}/rest/config/devices`, { headers })
+      ]);
+    } catch (_e) {
+      await updateBadge('grey', '');
+      await chrome.storage.local.set({ syncStatus: { state: 'unreachable', lastUpdated: new Date().toISOString() } });
+      return;
+    }
 
-      // Extract relevant status information
-      const myID = data.myID || 'Unknown';
-      await updateBadge('online', 'ON');
+    if (connectionsRes.status === 403 || foldersRes.status === 403) {
+      await updateBadge('grey', '');
+      await chrome.storage.local.set({ syncStatus: { state: 'auth-error', lastUpdated: new Date().toISOString() } });
+      return;
+    }
 
-      // Store last successful poll time
-      await chrome.storage.sync.set({
-        lastPollSuccess: new Date().toISOString(),
-        lastDeviceID: myID
-      });
+    if (!connectionsRes.ok || !foldersRes.ok) {
+      await updateBadge('grey', '');
+      await chrome.storage.local.set({ syncStatus: { state: 'error', lastUpdated: new Date().toISOString() } });
+      return;
+    }
 
-      // Additional API calls for more detailed status
-      await fetchAdditionalSyncthingData(port, apiKey);
-    } else if (response.status === 403) {
-      console.log('SyncPlug: Invalid API key');
-      await updateBadge('warning', 'AUTH');
-    } else if (response.status === 404) {
-      console.log('SyncPlug: Syncthing API endpoint not found');
-      await updateBadge('warning', 'API');
+    const connections = await connectionsRes.json();
+    const foldersConfig = await foldersRes.json();
+    const devicesConfig = devicesRes.ok ? await devicesRes.json() : [];
+
+    // Build device name lookup
+    const deviceNames = {};
+    for (const d of devicesConfig) {
+      deviceNames[d.deviceID] = d.name || d.deviceID.substring(0, 7);
+    }
+
+    // Fetch per-folder db/status in parallel
+    const folderStatuses = await Promise.all(
+      foldersConfig.map(async (folder) => {
+        try {
+          const r = await fetch(`${base}/rest/db/status?folder=${encodeURIComponent(folder.id)}`, { headers });
+          const data = r.ok ? await r.json() : {};
+          return {
+            id: folder.id,
+            label: folder.label || folder.id,
+            state: data.state || 'unknown',
+            needFiles: data.needFiles || 0,
+            needBytes: data.needBytes || 0,
+            errors: data.errors || 0
+          };
+        } catch (_e) {
+          return { id: folder.id, label: folder.label || folder.id, state: 'error', needFiles: 0, needBytes: 0, errors: 1 };
+        }
+      })
+    );
+
+    // Device list with names and connection state
+    const deviceConns = connections.connections || {};
+    const devices = Object.entries(deviceConns).map(([id, d]) => ({
+      id,
+      name: deviceNames[id] || id.substring(0, 7),
+      connected: d.connected || false,
+      inBytesTotal: d.inBytesTotal || 0,
+      outBytesTotal: d.outBytesTotal || 0
+    }));
+
+    const disconnectedCount = devices.filter(d => !d.connected).length;
+
+    // Badge colour logic
+    const hasError = folderStatuses.some(f => f.state === 'error' || f.errors > 0);
+    const totalNeedFiles = folderStatuses.reduce((sum, f) => sum + f.needFiles, 0);
+    const allIdle = folderStatuses.every(f => f.state === 'idle');
+
+    let badgeStatus;
+    if (hasError || disconnectedCount > 1) {
+      badgeStatus = 'red';
+    } else if (totalNeedFiles > 0 || disconnectedCount === 1) {
+      badgeStatus = 'yellow';
+    } else if (allIdle && totalNeedFiles === 0 && disconnectedCount === 0) {
+      badgeStatus = 'green';
     } else {
-      console.log(`SyncPlug: Syncthing API returned status ${response.status}`);
-      await updateBadge('offline', 'OFF');
+      badgeStatus = 'yellow';
     }
+
+    const badgeText = totalNeedFiles > 0 ? String(Math.min(totalNeedFiles, 99)) : '';
+    await updateBadge(badgeStatus, badgeText);
+
+    const syncStatus = {
+      state: badgeStatus,
+      folders: folderStatuses,
+      devices,
+      totalNeedFiles,
+      port,
+      lastUpdated: new Date().toISOString()
+    };
+    await chrome.storage.local.set({ syncStatus, lastPollSuccess: new Date().toISOString() });
+    console.log(`SyncPlug: Poll complete — ${badgeStatus}, ${totalNeedFiles} needFiles`);
   } catch (error) {
-    // Handle network errors specifically
-    if (error.name === 'TypeError' && error.message.includes('fetch')) {
-      console.log('SyncPlug: Cannot connect to Syncthing (service down or unreachable)');
-      await updateBadge('offline', 'DOWN');
-    } else {
-      console.error('SyncPlug: Error polling Syncthing API', error);
-      await updateBadge('offline', 'ERR');
-    }
-  }
-}
-
-// Fetch additional Syncthing data for detailed status
-async function fetchAdditionalSyncthingData(port, apiKey) {
-  try {
-    // Get system connections data
-    const connectionsResponse = await fetch(`http://localhost:${port}/rest/system/connections`, {
-      headers: {
-        'X-API-Key': apiKey
-      }
-    });
-
-    if (connectionsResponse.ok) {
-      const connectionsData = await connectionsResponse.json();
-
-      // Count connected devices
-      const connectedDevices = Object.keys(connectionsData.connections || {})
-        .filter(device => connectionsData.connections[device].connected).length;
-
-      // Store connection data
-      await chrome.storage.sync.set({
-        connectedDevices: connectedDevices,
-        lastConnectionsData: connectionsData
-      });
-    }
-
-    // Get folder status data
-    const folderResponse = await fetch(`http://localhost:${port}/rest/stats/folder`, {
-      headers: {
-        'X-API-Key': apiKey
-      }
-    });
-
-    if (folderResponse.ok) {
-      const folderData = await folderResponse.json();
-
-      // Store folder data
-      await chrome.storage.sync.set({
-        folderStats: folderData
-      });
-    }
-  } catch (error) {
-    console.log('SyncPlug: Error fetching additional Syncthing data', error);
-    // Non-critical error, don't change badge status
+    console.error('SyncPlug: Error polling Syncthing', error);
+    await updateBadge('grey', '');
+    await chrome.storage.local.set({ syncStatus: { state: 'unreachable', lastUpdated: new Date().toISOString() } });
   }
 }
 
 // Update the badge icon and text
 async function updateBadge(status, text) {
-  const color = STATUS_COLORS[status] || STATUS_COLORS.unknown;
+  const color = STATUS_COLORS[status] || STATUS_COLORS.grey;
 
   await chrome.action.setBadgeText({ text: text });
   await chrome.action.setBadgeBackgroundColor({ color: color });
@@ -177,17 +191,17 @@ async function updateBadge(status, text) {
   if (chrome.action.setTitle) {
     let title = 'SyncPlug: ';
     switch (status) {
-      case 'online':
-        title += 'Connected to Syncthing';
+      case 'green':
+        title += 'All synced';
         break;
-      case 'warning':
-        title += 'Warning - Check configuration';
+      case 'yellow':
+        title += 'Syncing or partially connected';
         break;
-      case 'offline':
-        title += 'Disconnected from Syncthing';
+      case 'red':
+        title += 'Error or multiple devices disconnected';
         break;
       default:
-        title += 'Unknown status';
+        title += 'Checking...';
     }
     await chrome.action.setTitle({ title: title });
   }
