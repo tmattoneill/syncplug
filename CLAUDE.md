@@ -10,15 +10,15 @@
 **Project:** syncplug: Project
 
 **Branch:** `main`
-**Last Updated:** 18/02/2026, 08:24:05
+**Last Updated:** 18/02/2026, 08:59:01
 
 ### Active Todos
-- [ ] [critical] Stage and commit all newly created files (`main`)
-- [ ] [high] Push the main branch to remote repository (`main`)
-- [ ] [medium] Test extension functionality in Chrome browser (`main`)
-- [ ] [medium] Verify Syncthing REST API integration behavior (`main`)
-- [ ] [medium] Validate chrome.alarms polling interval accuracy (`main`)
-- [ ] [medium] Ensure chrome.storage correctly persists settings across sessions (`main`)
-- [ ] [medium] Confirm popup UI saves configuration values properly (`main`)
+- [ ] [high] Push the 5 commits (dea1e06 to 8e1c68e) to remote main branch (`main`)
+- [ ] [high] Test the extension locally by loading it as unpacked in Chrome (`main`)
+- [ ] [high] Verify Syncthing API integration with real Syncthing instance (`main`)
+- [ ] [medium] Commit the modified CLAUDE.md file (`main`)
+- [ ] [medium] Add unit tests for storage.js utility functions (`main`)
+- [ ] [medium] Test chrome.alarms polling behavior and badge updates (`main`)
+- [ ] [low] Create proper icon assets to replace placeholder icons (`main`)
 
 <!-- DEVCTX:END -->
