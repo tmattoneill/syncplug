@@ -148,8 +148,9 @@ async function pollSyncthing() {
     const total = connections.total || {};
     const curIn  = total.inBytesTotal  || 0;
     const curOut = total.outBytesTotal || 0;
+    const TRANSFER_THRESHOLD = 10 * 1024; // 10 KB — filters protocol overhead
     const isTransferring = _prevTotals !== null &&
-      (curIn > _prevTotals.inBytes || curOut > _prevTotals.outBytes);
+      ((curIn - _prevTotals.inBytes) + (curOut - _prevTotals.outBytes) > TRANSFER_THRESHOLD);
     _prevTotals = { inBytes: curIn, outBytes: curOut };
 
     // Badge state machine (priority: RED > BLUE > YELLOW > GREEN)
