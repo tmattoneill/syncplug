@@ -21,9 +21,7 @@
 
   "permissions": [
     "storage",
-    "alarms",
-    "notifications",
-    "tabs"
+    "alarms"
   ],
 
   "host_permissions": [

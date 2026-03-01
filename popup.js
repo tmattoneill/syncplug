@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   // Open Syncthing UI button
   openBtn.addEventListener('click', () => {
     const port = parseInt(portInput.value) || settings.port || 8384;
-    chrome.tabs.create({ url: `http://localhost:${port}` });
+    window.open(`http://localhost:${port}`);
   });
 
   // ── Load and render status ────────────────────────────────────────
