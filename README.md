@@ -71,8 +71,6 @@ After saving settings the extension polls Syncthing on each alarm tick. Open the
 |-----------|--------|
 | `storage` | Persist settings and sync status |
 | `alarms` | Schedule periodic polling |
-| `notifications` | Status change alerts (optional) |
-| `tabs` | Open Syncthing UI in a new tab |
 | `http://localhost/*` | Access Syncthing REST API on any port |
 
 ## Troubleshooting
@@ -83,6 +81,24 @@ After saving settings the extension polls Syncthing on each alarm tick. Open the
 | Grey (after saving key) | Wrong API key — check the Syncthing GUI settings |
 | Yellow with a number | Files are out of sync but actively being fixed |
 | Red with a number | Sync error or multiple devices disconnected |
+
+## Security
+
+SyncPlug communicates exclusively with your local Syncthing instance. It has no access to external hosts — Chrome enforces this via the `host_permissions` declaration, which is restricted to `localhost`.
+
+Your API key is stored in `chrome.storage.sync` and never leaves the browser. The extension only makes `GET` requests to read status — it never modifies your Syncthing configuration.
+
+### Hardened Setup (Optional)
+
+For users who want an extra layer of protection, you can run a reverse proxy (e.g. nginx) in front of Syncthing that only permits `GET` requests to the specific endpoints SyncPlug uses:
+
+- `/rest/system/connections`
+- `/rest/system/status`
+- `/rest/config/folders`
+- `/rest/config/devices`
+- `/rest/db/status`
+
+This ensures that even a compromised extension cannot alter your Syncthing configuration.
 
 **Debug logs:**
 - Background worker: `chrome://extensions` → click *Inspect views: service worker* under SyncPlug
